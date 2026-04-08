@@ -1,0 +1,527 @@
+// Aggregator — Primary Prisma Schema
+// All services import from @aggregator/database
+// Multi-tenancy: PostgreSQL RLS on all tables via tenant_id
+// No MongoDB — JSONB handles all document-like data
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ENUMS
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum UserRole {
+  client
+  partner
+  developer
+  ops
+}
+
+enum PartnerMemberRole {
+  owner
+  admin
+  agent
+  analyst
+}
+
+enum AccountStatus {
+  active
+  suspended
+  deleted
+}
+
+enum KycStatus {
+  unverified
+  pending
+  verified
+  rejected
+}
+
+enum TenantPlan {
+  free
+  starter
+  growth
+  enterprise
+}
+
+enum ThreadType {
+  inquiry
+  order
+  booking
+  support
+  consultation
+}
+
+enum ThreadStatus {
+  open
+  responded
+  pending
+  confirmed
+  processing
+  dispatched
+  delivered
+  requested
+  reminder_sent
+  scheduled
+  in_session
+  in_progress
+  escalated
+  completed
+  cancelled
+  closed
+  resolved
+}
+
+enum MessageType {
+  text
+  card
+  form
+  payment_request
+  file
+  status_update
+}
+
+enum SenderRole {
+  client
+  partner
+  system
+}
+
+enum DeliveryStatus {
+  sent
+  delivered
+  read
+  failed
+}
+
+enum TransactionStatus {
+  created
+  pending
+  in_escrow
+  disputed
+  released
+  refunded
+  failed
+}
+
+enum DisputeStatus {
+  open
+  under_review
+  resolved_client
+  resolved_partner
+  closed
+}
+
+enum NotificationCategory {
+  message
+  payment
+  order_status
+  system
+}
+
+enum Platform {
+  ios
+  android
+  web
+}
+
+enum ServiceCategory {
+  home_services
+  tutoring
+  healthcare
+  legal
+  finance
+  beauty
+  fitness
+  food
+  transport
+  events
+  tech_support
+  other
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TENANTS & USERS
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Tenant {
+  id         String        @id @default(uuid()) @db.Uuid
+  name       String
+  slug       String        @unique
+  plan       TenantPlan    @default(free)
+  kyc_status KycStatus     @default(unverified)
+  status     AccountStatus @default(active)
+  metadata   Json          @default("{}")
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  users           User[]
+  partner_members PartnerMember[]
+  threads         Thread[]
+  services        ServiceManifest[]
+  transactions    Transaction[]
+  audit_logs      AuditLog[]
+
+  @@map("tenants")
+}
+
+model User {
+  id             String        @id @default(uuid()) @db.Uuid
+  tenant_id      String        @db.Uuid
+  email          String?       @unique
+  phone          String?       @unique
+  name           String
+  avatar_url     String?
+  password_hash  String?
+  role           UserRole
+  status         AccountStatus @default(active)
+  email_verified Boolean       @default(false)
+  phone_verified Boolean       @default(false)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  tenant          Tenant          @relation(fields: [tenant_id], references: [id])
+  refresh_tokens  RefreshToken[]
+  device_sessions DeviceSession[]
+  partner_member  PartnerMember?
+  device_tokens   DeviceToken[]
+  notification_prefs UserNotificationPref[]
+
+  sent_messages   Message[]      @relation("MessageSender")
+  client_threads  Thread[]       @relation("ThreadClient")
+  partner_threads Thread[]       @relation("ThreadPartner")
+
+  @@index([tenant_id])
+  @@index([email])
+  @@index([phone])
+  @@map("users")
+}
+
+model RefreshToken {
+  id           String   @id @default(uuid()) @db.Uuid
+  user_id      String   @db.Uuid
+  token_hash   String   @unique
+  device_id    String
+  expires_at   DateTime
+  is_revoked   Boolean  @default(false)
+  replaced_by  String?  @db.Uuid
+  created_at   DateTime @default(now())
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
+  @@index([token_hash])
+  @@map("refresh_tokens")
+}
+
+model DeviceSession {
+  id          String   @id @default(uuid()) @db.Uuid
+  user_id     String   @db.Uuid
+  device_id   String
+  device_name String?
+  platform    Platform
+  last_seen   DateTime @default(now())
+  created_at  DateTime @default(now())
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, device_id])
+  @@index([user_id])
+  @@map("device_sessions")
+}
+
+model PartnerMember {
+  id          String           @id @default(uuid()) @db.Uuid
+  tenant_id   String           @db.Uuid
+  user_id     String           @unique @db.Uuid
+  role        PartnerMemberRole @default(agent)
+  invited_by  String           @db.Uuid
+  joined_at   DateTime         @default(now())
+
+  tenant Tenant @relation(fields: [tenant_id], references: [id])
+  user   User   @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([tenant_id])
+  @@map("partner_members")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// THREADS & MESSAGES
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Thread {
+  id              String       @id @default(uuid()) @db.Uuid
+  tenant_id       String       @db.Uuid
+  type            ThreadType
+  status          ThreadStatus @default(open)
+  client_id       String       @db.Uuid
+  partner_id      String       @db.Uuid
+  service_id      String?      @db.Uuid
+  title           String?
+  metadata        Json         @default("{}")
+  last_message_at DateTime?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  tenant   Tenant          @relation(fields: [tenant_id], references: [id])
+  client   User            @relation("ThreadClient", fields: [client_id], references: [id])
+  partner  User            @relation("ThreadPartner", fields: [partner_id], references: [id])
+  service  ServiceManifest? @relation(fields: [service_id], references: [id])
+  messages Message[]
+  transactions Transaction[]
+
+  @@index([tenant_id])
+  @@index([client_id])
+  @@index([partner_id])
+  @@index([last_message_at(sort: Desc)])
+  @@map("threads")
+}
+
+model Message {
+  id              String         @id @default(uuid()) @db.Uuid
+  thread_id       String         @db.Uuid
+  tenant_id       String         @db.Uuid
+  sender_id       String         @db.Uuid
+  sender_role     SenderRole
+  type            MessageType
+  content         Json
+  delivery_status DeliveryStatus @default(sent)
+  edited_at       DateTime?
+
+  created_at DateTime @default(now())
+
+  thread Thread @relation(fields: [thread_id], references: [id], onDelete: Cascade)
+  sender User   @relation("MessageSender", fields: [sender_id], references: [id])
+
+  @@index([thread_id])
+  @@index([tenant_id])
+  @@index([created_at(sort: Desc)])
+  @@map("messages")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SERVICE REGISTRY
+// ─────────────────────────────────────────────────────────────────────────────
+
+model ServiceManifest {
+  id             String          @id @default(uuid()) @db.Uuid
+  tenant_id      String          @db.Uuid
+  slug           String          @unique
+  name           String
+  description    String
+  category       ServiceCategory
+  schema_version String          @default("1.0.0")
+  schema         Json            @default("{}")
+  ui_components  Json            @default("{}")
+  pricing        Json?
+  location       Json?
+  hours          Json?
+  is_active      Boolean         @default(true)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  tenant          Tenant               @relation(fields: [tenant_id], references: [id])
+  schema_versions ServiceSchemaVersion[]
+  threads         Thread[]
+
+  @@index([tenant_id])
+  @@index([category])
+  @@index([is_active])
+  @@map("service_manifests")
+}
+
+model ServiceSchemaVersion {
+  id          String  @id @default(uuid()) @db.Uuid
+  service_id  String  @db.Uuid
+  version     String
+  schema      Json
+  is_breaking Boolean @default(false)
+
+  created_at DateTime @default(now())
+
+  service ServiceManifest @relation(fields: [service_id], references: [id], onDelete: Cascade)
+
+  @@unique([service_id, version])
+  @@index([service_id])
+  @@map("service_schema_versions")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PAYMENTS & ESCROW
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Transaction {
+  id                   String            @id @default(uuid()) @db.Uuid
+  tenant_id            String            @db.Uuid
+  thread_id            String            @db.Uuid
+  client_id            String            @db.Uuid
+  partner_id           String            @db.Uuid
+  razorpay_order_id    String            @unique
+  razorpay_payment_id  String?           @unique
+  amount_paise         Int
+  platform_fee_paise   Int
+  partner_payout_paise Int
+  currency             String            @default("INR")
+  status               TransactionStatus @default(created)
+  escrow_release_at    DateTime?
+  released_at          DateTime?
+  refunded_at          DateTime?
+  metadata             Json              @default("{}")
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  tenant  Tenant    @relation(fields: [tenant_id], references: [id])
+  thread  Thread    @relation(fields: [thread_id], references: [id])
+  dispute Dispute?
+
+  @@index([tenant_id])
+  @@index([thread_id])
+  @@index([status])
+  @@index([escrow_release_at])
+  @@map("transactions")
+}
+
+model Dispute {
+  id             String        @id @default(uuid()) @db.Uuid
+  transaction_id String        @unique @db.Uuid
+  tenant_id      String        @db.Uuid
+  raised_by      String        @db.Uuid
+  reason         String
+  evidence_urls  String[]      @default([])
+  status         DisputeStatus @default(open)
+  ops_notes      String?
+  resolved_at    DateTime?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  transaction Transaction @relation(fields: [transaction_id], references: [id])
+
+  @@index([tenant_id])
+  @@index([status])
+  @@map("disputes")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// NOTIFICATIONS
+// ─────────────────────────────────────────────────────────────────────────────
+
+model DeviceToken {
+  id         String   @id @default(uuid()) @db.Uuid
+  user_id    String   @db.Uuid
+  token      String   @unique
+  platform   Platform
+  is_active  Boolean  @default(true)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
+  @@map("device_tokens")
+}
+
+model UserNotificationPref {
+  id       String               @id @default(uuid()) @db.Uuid
+  user_id  String               @db.Uuid
+  category NotificationCategory
+  push_enabled  Boolean @default(true)
+  email_enabled Boolean @default(false)
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, category])
+  @@map("user_notification_prefs")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DEVELOPER / API KEYS
+// ─────────────────────────────────────────────────────────────────────────────
+
+model DeveloperApp {
+  id          String @id @default(uuid()) @db.Uuid
+  user_id     String @db.Uuid
+  name        String
+  description String?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  api_keys ApiKey[]
+  webhooks Webhook[]
+
+  @@index([user_id])
+  @@map("developer_apps")
+}
+
+model ApiKey {
+  id           String  @id @default(uuid()) @db.Uuid
+  app_id       String  @db.Uuid
+  key_prefix   String  // first 8 chars, for display
+  key_hash     String  @unique
+  name         String
+  is_sandbox   Boolean @default(false)
+  is_revoked   Boolean @default(false)
+  last_used_at DateTime?
+
+  created_at DateTime @default(now())
+
+  app DeveloperApp @relation(fields: [app_id], references: [id], onDelete: Cascade)
+
+  @@index([app_id])
+  @@index([key_hash])
+  @@map("api_keys")
+}
+
+model Webhook {
+  id          String   @id @default(uuid()) @db.Uuid
+  app_id      String   @db.Uuid
+  endpoint    String
+  secret_hash String
+  events      String[] // e.g. ["message.created", "payment.captured"]
+  is_active   Boolean  @default(true)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  app DeveloperApp @relation(fields: [app_id], references: [id], onDelete: Cascade)
+
+  @@index([app_id])
+  @@map("webhooks")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AUDIT LOG
+// ─────────────────────────────────────────────────────────────────────────────
+
+model AuditLog {
+  id        String  @id @default(uuid()) @db.Uuid
+  tenant_id String  @db.Uuid
+  actor_id  String  @db.Uuid
+  action    String  // e.g. "partner.suspended", "kyc.approved"
+  target_type String?
+  target_id   String? @db.Uuid
+  metadata  Json    @default("{}")
+  ip_address String?
+  trace_id  String?
+
+  created_at DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenant_id], references: [id])
+
+  @@index([tenant_id])
+  @@index([actor_id])
+  @@index([created_at(sort: Desc)])
+  @@map("audit_logs")
+}

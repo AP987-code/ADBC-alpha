@@ -1,0 +1,116 @@
+version: '3.9'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: aggregator_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: aggregator
+      POSTGRES_PASSWORD: aggregator_dev
+      POSTGRES_DB: aggregator_dev
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U aggregator -d aggregator_dev']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # pgbouncer:
+  #   image: pgbouncer:latest
+  #   container_name: aggregator_pgbouncer
+  #   restart: unless-stopped
+  #   environment:
+  #     POSTGRESQL_HOST: postgres
+  #     POSTGRESQL_PORT: 5432
+  #     POSTGRESQL_USERNAME: aggregator
+  #     POSTGRESQL_PASSWORD: aggregator_dev
+  #     POSTGRESQL_DATABASE: aggregator_dev
+  #     PGBOUNCER_PORT: 6432
+  #     PGBOUNCER_POOL_MODE: transaction
+  #     PGBOUNCER_MAX_CLIENT_CONN: 200
+  #     PGBOUNCER_DEFAULT_POOL_SIZE: 25
+  #   ports:
+  #     - '6432:6432'
+  #   depends_on:
+  #     postgres:
+  #       condition: service_healthy
+
+  redis:
+    image: redis:7-alpine
+    container_name: aggregator_redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  typesense:
+    image: typesense/typesense:27.1
+    container_name: aggregator_typesense
+    restart: unless-stopped
+    environment:
+      TYPESENSE_API_KEY: dev_typesense_key
+      TYPESENSE_DATA_DIR: /data
+    ports:
+      - '8108:8108'
+    volumes:
+      - typesense_data:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -sf http://localhost:8108/health || exit 1']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: aggregator_n8n
+    restart: unless-stopped
+    environment:
+      N8N_BASIC_AUTH_ACTIVE: 'true'
+      N8N_BASIC_AUTH_USER: admin
+      N8N_BASIC_AUTH_PASSWORD: admin_dev
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: 5432
+      DB_POSTGRESDB_DATABASE: n8n_dev
+      DB_POSTGRESDB_USER: aggregator
+      DB_POSTGRESDB_PASSWORD: aggregator_dev
+      N8N_HOST: localhost
+      N8N_PORT: 5678
+      WEBHOOK_URL: http://localhost:5678/
+    ports:
+      - '5678:5678'
+    volumes:
+      - n8n_data:/home/node/.n8n
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  mailhog:
+    image: mailhog/mailhog:latest
+    container_name: aggregator_mailhog
+    restart: unless-stopped
+    ports:
+      - '1025:1025'  # SMTP
+      - '8025:8025'  # Web UI
+
+volumes:
+  postgres_data:
+  redis_data:
+  typesense_data:
+  n8n_data:
+
+networks:
+  default:
+    name: aggregator_dev

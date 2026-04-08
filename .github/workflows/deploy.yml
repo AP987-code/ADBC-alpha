@@ -1,0 +1,144 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  id-token: write  # OIDC for AWS role assumption
+  contents: read
+
+jobs:
+  deploy-services:
+    name: Deploy Backend Services
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: github.ref == 'refs/heads/main'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-south-1
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npx turbo run build
+
+      - name: Build & push Docker images
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          SERVICES=(auth-service api-gateway messaging-service service-registry payment-service notification-hub)
+          for SERVICE in "${SERVICES[@]}"; do
+            echo "Building $SERVICE..."
+            docker build -t $ECR_REGISTRY/aggregator-$SERVICE:$IMAGE_TAG -f apps/$SERVICE/Dockerfile .
+            docker push $ECR_REGISTRY/aggregator-$SERVICE:$IMAGE_TAG
+            docker tag $ECR_REGISTRY/aggregator-$SERVICE:$IMAGE_TAG $ECR_REGISTRY/aggregator-$SERVICE:latest
+            docker push $ECR_REGISTRY/aggregator-$SERVICE:latest
+          done
+
+      - name: Run DB migrations
+        run: |
+          cd packages/database
+          DATABASE_URL=$(aws secretsmanager get-secret-value \
+            --secret-id aggregator/production \
+            --query SecretString \
+            --output text | jq -r .DATABASE_URL) \
+          npx prisma migrate deploy
+
+      - name: Deploy to ECS
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          SERVICES=(auth-service api-gateway messaging-service service-registry payment-service notification-hub)
+          for SERVICE in "${SERVICES[@]}"; do
+            aws ecs update-service \
+              --cluster aggregator-production \
+              --service aggregator-$SERVICE \
+              --force-new-deployment \
+              --region ap-south-1
+          done
+
+  deploy-frontend:
+    name: Deploy Frontend Apps
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: deploy-services
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-south-1
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build partner dashboard
+        run: cd apps-web/partner-dashboard && npm run build
+        env:
+          VITE_API_URL: https://api.aggregator.io
+
+      - name: Deploy partner dashboard to S3 + CloudFront
+        run: |
+          aws s3 sync apps-web/partner-dashboard/dist/ s3://aggregator-partner-dashboard/ --delete
+          aws cloudfront create-invalidation \
+            --distribution-id ${{ secrets.PARTNER_CF_DISTRIBUTION_ID }} \
+            --paths "/*"
+
+  mobile-eas-build:
+    name: EAS Mobile Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: github.ref == 'refs/heads/main'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install EAS CLI
+        run: npm install -g eas-cli
+
+      - name: Setup Expo
+        uses: expo/expo-github-action@v8
+        with:
+          expo-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: EAS Update (OTA)
+        run: |
+          cd apps-mobile/client-mobile
+          eas update --auto --non-interactive

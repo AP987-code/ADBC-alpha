@@ -1,0 +1,142 @@
+// All platform error codes — used across every service
+// Format: DOMAIN_SPECIFIC_ERROR
+
+// ── Auth ──────────────────────────────────────────────────────────────────
+export const AUTH_INVALID_CREDENTIALS = 'AUTH_INVALID_CREDENTIALS';
+export const AUTH_EMAIL_ALREADY_EXISTS = 'AUTH_EMAIL_ALREADY_EXISTS';
+export const AUTH_PHONE_ALREADY_EXISTS = 'AUTH_PHONE_ALREADY_EXISTS';
+export const AUTH_TOKEN_EXPIRED = 'AUTH_TOKEN_EXPIRED';
+export const AUTH_TOKEN_INVALID = 'AUTH_TOKEN_INVALID';
+export const AUTH_REFRESH_TOKEN_INVALID = 'AUTH_REFRESH_TOKEN_INVALID';
+export const AUTH_REFRESH_TOKEN_REUSED = 'AUTH_REFRESH_TOKEN_REUSED';
+export const AUTH_OTP_INVALID = 'AUTH_OTP_INVALID';
+export const AUTH_OTP_EXPIRED = 'AUTH_OTP_EXPIRED';
+export const AUTH_OTP_MAX_ATTEMPTS = 'AUTH_OTP_MAX_ATTEMPTS';
+export const AUTH_MAGIC_LINK_INVALID = 'AUTH_MAGIC_LINK_INVALID';
+export const AUTH_MAGIC_LINK_EXPIRED = 'AUTH_MAGIC_LINK_EXPIRED';
+export const AUTH_GOOGLE_OAUTH_FAILED = 'AUTH_GOOGLE_OAUTH_FAILED';
+export const AUTH_UNAUTHORIZED = 'AUTH_UNAUTHORIZED';
+export const AUTH_FORBIDDEN = 'AUTH_FORBIDDEN';
+export const AUTH_ACCOUNT_SUSPENDED = 'AUTH_ACCOUNT_SUSPENDED';
+
+// ── User / Tenant ─────────────────────────────────────────────────────────
+export const USER_NOT_FOUND = 'USER_NOT_FOUND';
+export const USER_UPDATE_FORBIDDEN = 'USER_UPDATE_FORBIDDEN';
+export const TENANT_NOT_FOUND = 'TENANT_NOT_FOUND';
+export const TENANT_SUSPENDED = 'TENANT_SUSPENDED';
+
+// ── Thread ────────────────────────────────────────────────────────────────
+export const THREAD_NOT_FOUND = 'THREAD_NOT_FOUND';
+export const THREAD_FORBIDDEN = 'THREAD_FORBIDDEN';
+export const THREAD_ALREADY_CLOSED = 'THREAD_ALREADY_CLOSED';
+export const THREAD_INVALID_TRANSITION = 'THREAD_INVALID_TRANSITION';
+
+// ── Message ───────────────────────────────────────────────────────────────
+export const MESSAGE_NOT_FOUND = 'MESSAGE_NOT_FOUND';
+export const MESSAGE_TYPE_NOT_SUPPORTED = 'MESSAGE_TYPE_NOT_SUPPORTED';
+export const MESSAGE_CONTENT_INVALID = 'MESSAGE_CONTENT_INVALID';
+export const MESSAGE_RATE_LIMITED = 'MESSAGE_RATE_LIMITED';
+
+// ── Service Registry ──────────────────────────────────────────────────────
+export const SERVICE_NOT_FOUND = 'SERVICE_NOT_FOUND';
+export const SERVICE_MANIFEST_INVALID = 'SERVICE_MANIFEST_INVALID';
+export const SERVICE_SCHEMA_BREAKING_CHANGE = 'SERVICE_SCHEMA_BREAKING_CHANGE';
+export const SERVICE_VERSION_NOT_FOUND = 'SERVICE_VERSION_NOT_FOUND';
+export const SERVICE_SLUG_TAKEN = 'SERVICE_SLUG_TAKEN';
+
+// ── Payment ───────────────────────────────────────────────────────────────
+export const PAYMENT_ORDER_FAILED = 'PAYMENT_ORDER_FAILED';
+export const PAYMENT_WEBHOOK_INVALID = 'PAYMENT_WEBHOOK_INVALID';
+export const PAYMENT_TRANSACTION_NOT_FOUND = 'PAYMENT_TRANSACTION_NOT_FOUND';
+export const PAYMENT_ALREADY_IN_ESCROW = 'PAYMENT_ALREADY_IN_ESCROW';
+export const PAYMENT_ESCROW_RELEASE_FAILED = 'PAYMENT_ESCROW_RELEASE_FAILED';
+export const PAYMENT_DISPUTE_ALREADY_RAISED = 'PAYMENT_DISPUTE_ALREADY_RAISED';
+export const PAYMENT_PARTNER_ACCOUNT_MISSING = 'PAYMENT_PARTNER_ACCOUNT_MISSING';
+export const PAYMENT_AMOUNT_INVALID = 'PAYMENT_AMOUNT_INVALID';
+
+// ── Notification ──────────────────────────────────────────────────────────
+export const NOTIFICATION_TOKEN_INVALID = 'NOTIFICATION_TOKEN_INVALID';
+export const NOTIFICATION_SEND_FAILED = 'NOTIFICATION_SEND_FAILED';
+
+// ── File ──────────────────────────────────────────────────────────────────
+export const FILE_NOT_FOUND = 'FILE_NOT_FOUND';
+export const FILE_TOO_LARGE = 'FILE_TOO_LARGE';
+export const FILE_TYPE_NOT_ALLOWED = 'FILE_TYPE_NOT_ALLOWED';
+export const FILE_MALWARE_DETECTED = 'FILE_MALWARE_DETECTED';
+export const FILE_UPLOAD_FAILED = 'FILE_UPLOAD_FAILED';
+
+// ── Developer / API Key ───────────────────────────────────────────────────
+export const API_KEY_NOT_FOUND = 'API_KEY_NOT_FOUND';
+export const API_KEY_REVOKED = 'API_KEY_REVOKED';
+export const API_KEY_LIMIT_REACHED = 'API_KEY_LIMIT_REACHED';
+export const WEBHOOK_NOT_FOUND = 'WEBHOOK_NOT_FOUND';
+export const WEBHOOK_ENDPOINT_INVALID = 'WEBHOOK_ENDPOINT_INVALID';
+
+// ── General ───────────────────────────────────────────────────────────────
+export const VALIDATION_ERROR = 'VALIDATION_ERROR';
+export const NOT_FOUND = 'NOT_FOUND';
+export const INTERNAL_ERROR = 'INTERNAL_ERROR';
+export const RATE_LIMITED = 'RATE_LIMITED';
+export const BAD_REQUEST = 'BAD_REQUEST';
+export const SERVICE_UNAVAILABLE = 'SERVICE_UNAVAILABLE';
+
+export type ErrorCode =
+  | typeof AUTH_INVALID_CREDENTIALS
+  | typeof AUTH_EMAIL_ALREADY_EXISTS
+  | typeof AUTH_PHONE_ALREADY_EXISTS
+  | typeof AUTH_TOKEN_EXPIRED
+  | typeof AUTH_TOKEN_INVALID
+  | typeof AUTH_REFRESH_TOKEN_INVALID
+  | typeof AUTH_REFRESH_TOKEN_REUSED
+  | typeof AUTH_OTP_INVALID
+  | typeof AUTH_OTP_EXPIRED
+  | typeof AUTH_OTP_MAX_ATTEMPTS
+  | typeof AUTH_MAGIC_LINK_INVALID
+  | typeof AUTH_MAGIC_LINK_EXPIRED
+  | typeof AUTH_GOOGLE_OAUTH_FAILED
+  | typeof AUTH_UNAUTHORIZED
+  | typeof AUTH_FORBIDDEN
+  | typeof AUTH_ACCOUNT_SUSPENDED
+  | typeof USER_NOT_FOUND
+  | typeof USER_UPDATE_FORBIDDEN
+  | typeof TENANT_NOT_FOUND
+  | typeof TENANT_SUSPENDED
+  | typeof THREAD_NOT_FOUND
+  | typeof THREAD_FORBIDDEN
+  | typeof THREAD_ALREADY_CLOSED
+  | typeof THREAD_INVALID_TRANSITION
+  | typeof MESSAGE_NOT_FOUND
+  | typeof MESSAGE_TYPE_NOT_SUPPORTED
+  | typeof MESSAGE_CONTENT_INVALID
+  | typeof MESSAGE_RATE_LIMITED
+  | typeof SERVICE_NOT_FOUND
+  | typeof SERVICE_MANIFEST_INVALID
+  | typeof SERVICE_SCHEMA_BREAKING_CHANGE
+  | typeof SERVICE_VERSION_NOT_FOUND
+  | typeof SERVICE_SLUG_TAKEN
+  | typeof PAYMENT_ORDER_FAILED
+  | typeof PAYMENT_WEBHOOK_INVALID
+  | typeof PAYMENT_TRANSACTION_NOT_FOUND
+  | typeof PAYMENT_ALREADY_IN_ESCROW
+  | typeof PAYMENT_ESCROW_RELEASE_FAILED
+  | typeof PAYMENT_DISPUTE_ALREADY_RAISED
+  | typeof PAYMENT_PARTNER_ACCOUNT_MISSING
+  | typeof PAYMENT_AMOUNT_INVALID
+  | typeof NOTIFICATION_TOKEN_INVALID
+  | typeof NOTIFICATION_SEND_FAILED
+  | typeof FILE_NOT_FOUND
+  | typeof FILE_TOO_LARGE
+  | typeof FILE_TYPE_NOT_ALLOWED
+  | typeof FILE_MALWARE_DETECTED
+  | typeof FILE_UPLOAD_FAILED
+  | typeof API_KEY_NOT_FOUND
+  | typeof API_KEY_REVOKED
+  | typeof API_KEY_LIMIT_REACHED
+  | typeof WEBHOOK_NOT_FOUND
+  | typeof WEBHOOK_ENDPOINT_INVALID
+  | typeof VALIDATION_ERROR
+  | typeof NOT_FOUND
+  | typeof INTERNAL_ERROR
+  | typeof RATE_LIMITED
+  | typeof BAD_REQUEST
+  | typeof SERVICE_UNAVAILABLE;
